@@ -35,10 +35,10 @@ HIGH_RISK_COMMANDS = ["/bin/bash", "chmod +x", "nc", "netcat", "wget", "curl", "
 
 # Visual Theme Configuration for Dashboard
 UI_COLORS = {
-    "CRITICAL": "#FF3B30", # Vibrant Red
-    "HIGH": "#FF9500",     # Deep Orange
-    "MEDIUM": "#FFCC00",   # Bright Amber
-    "LOW": "#34C759",      # Emerald Green
+    "CRITICAL": "#EF4444", # Vibrant Red
+    "HIGH": "#3B82F6",     # Bright Blue
+    "MEDIUM": "#FACC15",   # Amber Yellow
+    "LOW": "#22C55E",      # Emerald Green
     "BG_DARK": "#0E1117",   # Dark Slate Background
     "CARD_BG": "#1E222D",   # Card Container Background
     "ACCENT": "#00F2FE"    # Electric Cyan Accent

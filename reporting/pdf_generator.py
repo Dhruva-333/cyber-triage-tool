@@ -45,16 +45,16 @@ class PDFReportGenerator:
         sizes_map = []
         for score in y_scores:
             if score >= 90.0:
-                colors_map.append("#FF3B30") # Red Critical
+                colors_map.append("#EF4444") # Red Critical
                 sizes_map.append(130)        # Larger marker for Critical
             elif score >= 70.0:
-                colors_map.append("#FF9500") # Orange High
+                colors_map.append("#3B82F6") # Blue High
                 sizes_map.append(85)
             elif score >= 40.0:
-                colors_map.append("#FFCC00") # Yellow Medium
+                colors_map.append("#FACC15") # Yellow Medium
                 sizes_map.append(60)
             else:
-                colors_map.append("#34C759") # Green Low
+                colors_map.append("#22C55E") # Green Low
                 sizes_map.append(40)
 
         ax.scatter(x_indices, y_scores, c=colors_map, s=sizes_map, zorder=2, edgecolors='#0E1117', linewidths=1.2)
@@ -78,10 +78,10 @@ class PDFReportGenerator:
         # Custom Legend
         from matplotlib.lines import Line2D
         legend_elements = [
-            Line2D([0], [0], marker='o', color='w', label='Low (0–39)', markerfacecolor='#34C759', markersize=6),
-            Line2D([0], [0], marker='o', color='w', label='Medium (40–69)', markerfacecolor='#FFCC00', markersize=7),
-            Line2D([0], [0], marker='o', color='w', label='High (70–89)', markerfacecolor='#FF9500', markersize=8),
-            Line2D([0], [0], marker='o', color='w', label='Critical (90–100)', markerfacecolor='#FF3B30', markersize=10)
+            Line2D([0], [0], marker='o', color='w', label='Low (0–39)', markerfacecolor='#22C55E', markersize=6),
+            Line2D([0], [0], marker='o', color='w', label='Medium (40–69)', markerfacecolor='#FACC15', markersize=7),
+            Line2D([0], [0], marker='o', color='w', label='High (70–89)', markerfacecolor='#3B82F6', markersize=8),
+            Line2D([0], [0], marker='o', color='w', label='Critical (90–100)', markerfacecolor='#EF4444', markersize=10)
         ]
         ax.legend(handles=legend_elements, loc='upper right', facecolor='#171B26', edgecolor='#2D3748', labelcolor='white', fontsize=8)
 

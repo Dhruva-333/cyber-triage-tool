@@ -56,19 +56,59 @@ class BrowserHistoryParser:
         return pd.DataFrame(records)
 
     def parse_csv_content(self, file_content_str):
-        """Parses browser history provided in CSV format."""
+        """Parses browser history provided in CSV format with robust tokenization & bad line handling."""
         import io
-        df_raw = pd.read_csv(io.StringIO(file_content_str))
+        if not file_content_str or not str(file_content_str).strip():
+            return pd.DataFrame()
+
+        file_str = str(file_content_str)
+        lines = file_str.splitlines()
+
+        # Detect the actual CSV header row skipping title or metadata lines
+        header_idx = 0
+        for i, line in enumerate(lines):
+            line_str = line.strip()
+            if not line_str or line_str.startswith("#"):
+                continue
+            if "," in line_str or "\t" in line_str or ";" in line_str:
+                header_idx = i
+                break
+
+        clean_content = "\n".join(lines[header_idx:])
+
+        try:
+            df_raw = pd.read_csv(io.StringIO(clean_content), on_bad_lines='skip', engine='python')
+        except Exception:
+            try:
+                df_raw = pd.read_csv(io.StringIO(clean_content), on_bad_lines='skip')
+            except Exception:
+                try:
+                    df_raw = pd.read_csv(io.StringIO(file_str), on_bad_lines='skip', engine='python')
+                except Exception:
+                    df_raw = pd.DataFrame()
+
         records = []
-        
-        cols = {c.lower(): c for c in df_raw.columns}
-        
+        if df_raw.empty:
+            return pd.DataFrame(records)
+
+        cols = {str(c).lower().strip(): c for c in df_raw.columns}
+
         for _, row in df_raw.iterrows():
-            ts = str(row.get(cols.get("timestamp", "Timestamp"), row.get(cols.get("date", "Date"), datetime.now().strftime("%Y-%m-%d %H:%M:%S"))))
-            url = str(row.get(cols.get("url", "Url"), "http://unknown.domain"))
-            title = str(row.get(cols.get("title", "Title"), "Unknown Page Title"))
-            vc = int(row.get(cols.get("visit_count", "Visit_Count"), 1))
-            
+            ts_val = row.get(cols.get("timestamp"), row.get(cols.get("date"), datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+            ts = str(ts_val) if pd.notna(ts_val) else datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+            url_val = row.get(cols.get("url"), row.get(cols.get("evidence summary details"), "http://unknown.domain"))
+            url = str(url_val) if pd.notna(url_val) else "http://unknown.domain"
+
+            title_val = row.get(cols.get("title"), row.get(cols.get("evidence summary details"), "Unknown Page Title"))
+            title = str(title_val) if pd.notna(title_val) else "Unknown Page Title"
+
+            vc_val = row.get(cols.get("visit_count"), 1)
+            try:
+                vc = int(vc_val) if pd.notna(vc_val) else 1
+            except Exception:
+                vc = 1
+
             records.append(self._process_row(ts, url, title, vc, "Browser CSV"))
 
         return pd.DataFrame(records)

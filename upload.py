@@ -76,25 +76,50 @@ class ArtifactUploader:
                     st.warning("Please upload at least one evidence file.")
                 else:
                     with st.spinner("Calculating hashes and running DFIR engine..."):
-                        if auth_file:
-                            b = auth_file.getvalue()
-                            combined_bytes += b
-                            uploaded_auth_df = self.auth_parser.parse_content(b.decode("utf-8", errors="ignore"))
-                        if browser_file:
-                            b = browser_file.getvalue()
-                            combined_bytes += b
-                            if browser_file.name.endswith((".sqlite", ".db")):
-                                uploaded_browser_df = self.browser_parser.parse_sqlite_bytes(b)
-                            else:
-                                uploaded_browser_df = self.browser_parser.parse_csv_content(b.decode("utf-8", errors="ignore"))
-                        if win_file:
-                            b = win_file.getvalue()
-                            combined_bytes += b
-                            s = b.decode("utf-8", errors="ignore")
-                            uploaded_win_df = self.event_parser.parse_windows_events(s)
-                            uploaded_net_df = self.event_parser.parse_network_logs(s)
+                        is_consolidated = False
+                        cons_stats = {}
+
+                        # Auto-detect Consolidated Forensic CSV across uploaded files
+                        for f in [auth_file, browser_file, win_file]:
+                            if f and f.name.endswith(".csv"):
+                                raw_str = f.getvalue().decode("utf-8", errors="ignore")
+                                if self.event_parser.is_consolidated_csv(raw_str):
+                                    is_cons, c_auth, c_br, c_win, c_net, c_mem, stats = self.event_parser.parse_consolidated_csv(raw_str)
+                                    if is_cons:
+                                        is_consolidated = True
+                                        uploaded_auth_df = c_auth
+                                        uploaded_browser_df = c_br
+                                        uploaded_win_df = c_win
+                                        uploaded_net_df = c_net
+                                        uploaded_mem_df = c_mem
+                                        combined_bytes += f.getvalue()
+                                        cons_stats = stats
+                                        break
+
+                        if not is_consolidated:
+                            if auth_file:
+                                b = auth_file.getvalue()
+                                combined_bytes += b
+                                uploaded_auth_df = self.auth_parser.parse_content(b.decode("utf-8", errors="ignore"))
+                            if browser_file:
+                                b = browser_file.getvalue()
+                                combined_bytes += b
+                                if browser_file.name.endswith((".sqlite", ".db")):
+                                    uploaded_browser_df = self.browser_parser.parse_sqlite_bytes(b)
+                                else:
+                                    uploaded_browser_df = self.browser_parser.parse_csv_content(b.decode("utf-8", errors="ignore"))
+                            if win_file:
+                                b = win_file.getvalue()
+                                combined_bytes += b
+                                s = b.decode("utf-8", errors="ignore")
+                                uploaded_win_df = self.event_parser.parse_windows_events(s)
+                                uploaded_net_df = self.event_parser.parse_network_logs(s)
 
                         self._run_investigation_pipeline(case_id, case_name, investigator, combined_bytes, uploaded_auth_df, uploaded_browser_df, uploaded_win_df, uploaded_net_df, uploaded_mem_df)
+
+                        if is_consolidated and cons_stats:
+                            st.success("Detected: Consolidated Forensic Evidence")
+                            st.info(f"Records: {cons_stats.get('total_records', 0)} | Domains detected: Authentication ({cons_stats.get('auth_count', 0)}), Browser ({cons_stats.get('browser_count', 0)}), Windows ({cons_stats.get('win_count', 0)}), Network ({cons_stats.get('net_count', 0)}), Memory ({cons_stats.get('mem_count', 0)})")
 
         with tab2:
             st.info("Generates a complete multi-stage cyber attack scenario (`09:12 Failed Login → 09:14 Success Login → 09:16 PowerShell Execution → 09:18 Malware Download → 09:21 Registry Modified → 09:24 Defender Disabled → 09:30 Data Exfiltration`).")

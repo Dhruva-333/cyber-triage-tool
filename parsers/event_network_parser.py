@@ -143,3 +143,100 @@ class EventNetworkParser:
             })
 
         return pd.DataFrame(records)
+
+    def is_consolidated_csv(self, file_content_str):
+        """Detects if file content is a consolidated 6-column forensic evidence CSV."""
+        if not file_content_str or not str(file_content_str).strip():
+            return False
+        lines = [line.strip() for line in str(file_content_str).splitlines() if line.strip()]
+        if not lines:
+            return False
+        header_line = lines[0].lower()
+        keywords = ["sub-category", "user", "evidence summary", "source ip", "destination ip"]
+        return sum(1 for kw in keywords if kw in header_line) >= 3
+
+    def parse_consolidated_csv(self, file_content_str):
+        """
+        Parses a Consolidated 6-Column Forensic CSV and dispatches records into 5 domain DataFrames:
+        auth_df, browser_df, win_df, net_df, mem_df
+        """
+        if not self.is_consolidated_csv(file_content_str):
+            return False, pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), {}
+
+        try:
+            df_raw = pd.read_csv(io.StringIO(file_content_str), on_bad_lines='skip', engine='python')
+        except Exception:
+            return False, pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), {}
+
+        if df_raw.empty:
+            return False, pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), {}
+
+        cols = {str(c).lower().strip(): c for c in df_raw.columns}
+
+        auth_recs, browser_recs, win_recs, net_recs, mem_recs = [], [], [], [], []
+
+        for _, row in df_raw.iterrows():
+            ts_val = row.get(cols.get("timestamp"), row.get(cols.get("date"), datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+            ts = str(ts_val) if pd.notna(ts_val) else datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+            sub_val = row.get(cols.get("sub-category indicator"), row.get(cols.get("sub_category"), row.get(cols.get("indicator"), "Forensic Indicator")))
+            sub = str(sub_val) if pd.notna(sub_val) else "Forensic Indicator"
+
+            user_val = row.get(cols.get("user / entity"), row.get(cols.get("user"), row.get(cols.get("entity"), "SYSTEM")))
+            user = str(user_val) if pd.notna(user_val) else "SYSTEM"
+
+            det_val = row.get(cols.get("evidence summary details"), row.get(cols.get("summary"), row.get(cols.get("details"), f"{sub} event")))
+            det = str(det_val) if pd.notna(det_val) else f"{sub} event"
+
+            src_val = row.get(cols.get("source ip"), row.get(cols.get("source_ip"), row.get(cols.get("src_ip"), "127.0.0.1")))
+            src = str(src_val) if pd.notna(src_val) else "127.0.0.1"
+
+            dst_val = row.get(cols.get("destination ip"), row.get(cols.get("destination_ip"), row.get(cols.get("dst_ip"), "10.0.0.1")))
+            dst = str(dst_val) if pd.notna(dst_val) else "10.0.0.1"
+
+            text = f"{sub.lower()} {det.lower()}"
+
+            if any(k in text for k in ["login", "auth", "lockout", "password spray", "brute", "vpn"]):
+                status = "FAILURE" if any(k in text for k in ["failed", "lockout", "spray", "brute", "invalid"]) else "SUCCESS"
+                auth_recs.append({
+                    "timestamp": ts, "user": user, "source_ip": src, "service": "auth_service",
+                    "event_type": sub, "status": status, "raw_message": det
+                })
+            elif any(k in text for k in ["browser", "dark web", "tor", "phishing", "download", "url", "web", "email"]):
+                browser_recs.append({
+                    "timestamp": ts, "browser": "Browser History CSV", "url": det if "http" in det.lower() else f"http://{src}/{sub}",
+                    "domain": src, "title": f"{sub}: {det[:40]}", "visit_count": 1, "category": sub
+                })
+            elif any(k in text for k in ["dns", "network", "exfiltration", "c2", "reverse shell", "scan", "firewall", "botnet", "lateral", "rdp"]):
+                net_recs.append({
+                    "timestamp": ts, "sub_category": sub, "source_ip": src, "dest_ip": dst,
+                    "bytes_sent": 15000000 if "exfiltration" in text else 2048, "details": det, "summary": f"{sub}: {src} -> {dst}"
+                })
+            elif any(k in text for k in ["credential", "lsass", "dump", "injection", "process", "memory"]):
+                mem_recs.append({
+                    "timestamp": ts, "sub_category": sub, "process_name": "lsass.exe" if "lsass" in text else "process.exe",
+                    "pid": "2048", "details": det, "summary": f"{sub}: {det}"
+                })
+            else:
+                win_recs.append({
+                    "timestamp": ts, "sub_category": sub, "event_id": "4104" if "powershell" in text else ("4657" if "registry" in text else "1000"),
+                    "user": user, "details": det, "summary": f"{sub}: {det}"
+                })
+
+        auth_df = pd.DataFrame(auth_recs)
+        browser_df = pd.DataFrame(browser_recs)
+        win_df = pd.DataFrame(win_recs)
+        net_df = pd.DataFrame(net_recs)
+        mem_df = pd.DataFrame(mem_recs)
+
+        stats = {
+            "total_records": len(df_raw),
+            "auth_count": len(auth_df),
+            "browser_count": len(browser_df),
+            "win_count": len(win_df),
+            "net_count": len(net_df),
+            "mem_count": len(mem_df)
+        }
+
+        return True, auth_df, browser_df, win_df, net_df, mem_df, stats
+

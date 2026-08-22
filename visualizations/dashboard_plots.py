@@ -121,19 +121,19 @@ def plot_unified_timeline(timeline_events):
         
         if score >= 90.0 or p_val == "CRITICAL":
             severities.append("Critical (90–100)")
-            colors.append("#FF3B30") # Red
+            colors.append("#EF4444") # Red
             sizes.append(16)         # Highlight Critical with larger marker
         elif score >= 70.0 or p_val == "HIGH":
             severities.append("High (70–89)")
-            colors.append("#FF9500") # Orange
+            colors.append("#3B82F6") # Blue
             sizes.append(12)
         elif score >= 40.0 or p_val == "MEDIUM":
             severities.append("Medium (40–69)")
-            colors.append("#FFCC00") # Yellow
+            colors.append("#FACC15") # Amber Yellow
             sizes.append(10)
         else:
             severities.append("Low (0–39)")
-            colors.append("#34C759") # Green
+            colors.append("#22C55E") # Green
             sizes.append(8)
 
     df["severity_label"] = severities
@@ -155,10 +155,10 @@ def plot_unified_timeline(timeline_events):
 
     # 2. Add traces for each severity level to create clean legend entries
     severity_configs = [
-        ("Low (0–39)", "#34C759"),
-        ("Medium (40–69)", "#FFCC00"),
-        ("High (70–89)", "#FF9500"),
-        ("Critical (90–100)", "#FF3B30")
+        ("Low (0–39)", "#22C55E"),
+        ("Medium (40–69)", "#FACC15"),
+        ("High (70–89)", "#3B82F6"),
+        ("Critical (90–100)", "#EF4444")
     ]
 
     for sev_name, color_hex in severity_configs:
@@ -258,19 +258,19 @@ def plot_category_timeline(df_category, category_name):
         p_val = str(row.get("priority", row.get("severity", ""))).upper()
         if score >= 90.0 or p_val == "CRITICAL":
             severities.append("Critical (90–100)")
-            colors.append("#FF3B30")
+            colors.append("#EF4444")
             sizes.append(16)
         elif score >= 70.0 or p_val == "HIGH":
             severities.append("High (70–89)")
-            colors.append("#FF9500")
+            colors.append("#3B82F6")
             sizes.append(12)
         elif score >= 40.0 or p_val == "MEDIUM":
             severities.append("Medium (40–69)")
-            colors.append("#FFCC00")
+            colors.append("#FACC15")
             sizes.append(10)
         else:
             severities.append("Low (0–39)")
-            colors.append("#34C759")
+            colors.append("#22C55E")
             sizes.append(8)
 
     df["severity_label"] = severities
@@ -290,10 +290,10 @@ def plot_category_timeline(df_category, category_name):
     ))
 
     severity_configs = [
-        ("Low (0–39)", "#34C759"),
-        ("Medium (40–69)", "#FFCC00"),
-        ("High (70–89)", "#FF9500"),
-        ("Critical (90–100)", "#FF3B30")
+        ("Low (0–39)", "#22C55E"),
+        ("Medium (40–69)", "#FACC15"),
+        ("High (70–89)", "#3B82F6"),
+        ("Critical (90–100)", "#EF4444")
     ]
 
     for sev_name, color_hex in severity_configs:
