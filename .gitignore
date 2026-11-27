@@ -1,0 +1,49 @@
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+venv/
+env/
+.venv/
+
+# Streamlit
+.streamlit/secrets.toml
+
+# Logs
+*.log
+
+# Backup files
+*.bak
+
+# VS Code
+.vscode/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Build files
+build/
+dist/
+*.egg-info/
+
+# Database files
+*.db
+*.sqlite3
+
+# Temporary files
+*.tmp
+
+# Authentication logs
+authentication_logs.csv
+
+# Large datasets (optional)
+sample_data/
+
+# Model files (optional - remove this line if you want to upload the model)
+*.pkl

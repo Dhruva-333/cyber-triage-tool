@@ -66,29 +66,49 @@ class InvestigationEngine:
             for _, row in auth_df.iterrows():
                 u = str(row.get("user", "unknown"))
                 ip = str(row.get("source_ip", "127.0.0.1"))
-                status = str(row.get("status")).upper()
+                status = str(row.get("status", "")).upper()
                 msg = str(row.get("raw_message", "")).lower()
+                evt = str(row.get("event_type", "")).lower()
+                sub = str(row.get("sub_category", "")).lower()
+                dtls = str(row.get("details", "")).lower()
+                summ = str(row.get("summary", "")).lower()
                 ts = str(row.get("timestamp", ""))
+
+                full_text = f"{evt} {sub} {msg} {dtls} {summ} {u.lower()} {ip}".lower()
 
                 extracted_types = []
                 threat_score = float(row.get("threat_score", 10.0))
 
-                if status == "FAILURE":
-                    if ip_fail_counts.get(ip, 0) >= 5:
+                # 1. Failed Logins & Password Spraying
+                is_failure = (status == "FAILURE") or any(k in full_text for k in ["failed", "failure", "invalid user", "bad password", "denied", "unauthorized"])
+                if is_failure:
+                    if ip_fail_counts.get(ip, 0) >= 5 or "multiple failed" in full_text:
                         extracted_types.append("Multiple Failed Login Attempts")
                         threat_score += 40.0
                     else:
                         extracted_types.append("Failed Login Attempt")
+                        threat_score += 20.0
 
-                if status == "SUCCESS" and ip_fail_counts.get(ip, 0) >= 3:
+                if (len(user_fail_counts) >= 3 and is_failure) or "password spray" in full_text or "spray" in full_text:
+                    if "Password Spraying Indicators" not in extracted_types:
+                        extracted_types.append("Password Spraying Indicators")
+                        threat_score += 35.0
+
+                if (status == "SUCCESS" or "success" in full_text or "accepted" in full_text) and (ip_fail_counts.get(ip, 0) >= 3 or "login after" in full_text or "post failure" in full_text):
                     extracted_types.append("Successful Login after Multiple Failures")
                     threat_score += 45.0
 
-                if u.lower() in ["root", "admin", "administrator", "system"]:
+                # 2. Administrator & Privilege Escalation
+                if u.lower() in ["root", "admin", "administrator", "system"] or any(k in full_text for k in ["admin login", "administrator login", "root login"]):
                     extracted_types.append("Administrator Login")
                     threat_score += 25.0
 
-                if "lockout" in msg or "disabled" in msg:
+                if any(k in full_text for k in ["privilege escalation", "sudo", " /bin/bash", "chmod +x"]):
+                    extracted_types.append("Privilege Escalation")
+                    threat_score += 35.0
+
+                # 3. Lockouts & Off Hours
+                if any(k in full_text for k in ["lockout", "disabled", "account locked"]):
                     extracted_types.append("Account Lockout")
                     threat_score += 30.0
 
@@ -100,16 +120,68 @@ class InvestigationEngine:
                 except Exception:
                     pass
 
-                if ip in ["185.220.101.5", "45.33.32.156", "198.51.100.42"]:
+                # 4. Blacklisted IP
+                if ip in ["185.220.101.5", "45.33.32.156", "198.51.100.42"] or any(k in full_text for k in ["blacklisted", "malicious ip", "tor exit", "suspicious ip"]):
                     extracted_types.append("Login from Blacklisted IP")
                     threat_score += 50.0
 
-                if len(user_fail_counts) >= 3 and status == "FAILURE":
-                    extracted_types.append("Password Spraying Indicators")
+                # 5. Other Forensic Evidence Categories (PowerShell, Registry, Port Scan, C2, DNS, Exfiltration, Credential, Injection, Malware, Phishing)
+                if any(k in full_text for k in ["powershell", "scriptblock", "invoke-", "-enc "]):
+                    extracted_types.append("PowerShell Execution")
+                    threat_score += 40.0
+
+                if any(k in full_text for k in ["registry", "hklm", "run key", "reg add"]):
+                    extracted_types.append("Registry Changes")
                     threat_score += 35.0
 
+                if any(k in full_text for k in ["port scan", "nmap", "syn_sent"]):
+                    extracted_types.append("Port Scanning")
+                    threat_score += 35.0
+
+                if any(k in full_text for k in ["reverse shell", "c2 traffic", "c2", "netcat", "nc.exe"]):
+                    extracted_types.append("Reverse Shell / C2 Traffic")
+                    threat_score += 50.0
+
+                if any(k in full_text for k in ["dns tunnel", "dns query"]):
+                    extracted_types.append("DNS Tunneling")
+                    threat_score += 40.0
+
+                if any(k in full_text for k in ["data exfiltration", "exfiltration", "large transfer"]):
+                    extracted_types.append("Data Exfiltration")
+                    threat_score += 50.0
+
+                if any(k in full_text for k in ["credential dump", "lsass", "mimikatz"]):
+                    extracted_types.append("Credential Dumping")
+                    threat_score += 50.0
+
+                if any(k in full_text for k in ["process injection", "dll injection", "virtualalloc"]):
+                    extracted_types.append("Process / DLL Injection")
+                    threat_score += 45.0
+
+                if any(k in full_text for k in ["malware", "trojan", "virus", "payload", "ransomware", "worm", "rootkit"]):
+                    extracted_types.append("Malware Detection")
+                    threat_score += 50.0
+
+                if any(k in full_text for k in ["phishing", "spearphishing", "malicious url"]):
+                    extracted_types.append("Phishing Websites")
+                    threat_score += 45.0
+
+                # 6. Preserve existing non-generic sub_category or event_type if already present in row
+                existing_label = row.get("sub_category") or row.get("event_type")
+                if existing_label and str(existing_label).strip():
+                    lbl_str = str(existing_label).strip()
+                    if lbl_str.lower() not in ["logon attempt", "system log event", "windows csv", "info", "routine authentication", "unknown"]:
+                        if lbl_str not in extracted_types:
+                            extracted_types.append(lbl_str)
+
+                # 7. ROUTINE AUTHENTICATION FIX: Only assign if no suspicious types AND row is actually normal auth activity
                 if not extracted_types:
-                    extracted_types = ["Routine Authentication"]
+                    if status == "SUCCESS" or any(k in full_text for k in ["success", "accepted", "logon", "login", "authenticated", "session"]):
+                        extracted_types = ["Routine Authentication"]
+                    elif existing_label and str(existing_label).strip():
+                        extracted_types = [str(existing_label).strip()]
+                    else:
+                        extracted_types = ["System Log Event"]
 
                 p_score = min(100.0, threat_score)
                 priority = self._score_to_priority(p_score)
